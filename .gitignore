@@ -1,0 +1,23 @@
+# URLs del backend
+config.json
+.env
+
+# Despliegue de Amplify
+public/
+
+# SAM / AWS
+.aws-sam/
+
+# macOS
+.DS_Store
+
+# Editores
+.idea/
+.vscode/
+
+# Dependencias y logs
+node_modules/
+*.log
+
+# Diagramas
+*.drawio

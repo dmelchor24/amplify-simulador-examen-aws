@@ -1,0 +1,212 @@
+# =============================================================================
+# AWS SAM Template — App de estudio AWS SAA-C03
+# Generador de preguntas de examen vía Amazon Bedrock + Lambda Function URL
+# =============================================================================
+# Requisito previo manual (no gestionable por CloudFormation):
+#   Habilitar el acceso al modelo en Amazon Bedrock → Model access
+#   Modelo: us.amazon.nova-lite-v1:0  ·  Región: us-east-1
+# =============================================================================
+
+AWSTemplateFormatVersion: '2010-09-09'
+Transform: AWS::Serverless-2016-10-31
+Description: >
+  App de estudio para AWS Certified Solutions Architect – Associate (SAA-C03).
+  Lambda en Python invoca Amazon Bedrock (Nova Lite) para generar preguntas,
+  expuesta públicamente a través de una Lambda Function URL.
+
+Metadata:
+  AWS::ServerlessRepo::Application:
+    Name: examen-saa-c03
+    SemanticVersion: 1.0.0
+    Author: davidmelchor
+
+# -----------------------------------------------------------------------------
+# Parámetros
+# -----------------------------------------------------------------------------
+Parameters:
+
+  BedrockRegion:
+    Type: String
+    Description: Región AWS donde se invoca Bedrock y donde debe estar habilitado el modelo.
+    Default: us-east-1
+    AllowedPattern: "[a-z]{2}(-gov)?-[a-z]+-[0-9]"
+    ConstraintDescription: Debe ser un identificador de región válido, p. ej. us-east-1.
+
+  BedrockModel:
+    Type: String
+    Description: ID del modelo de Bedrock a invocar.
+    Default: us.amazon.nova-lite-v1:0
+
+  LambdaTimeout:
+    Type: Number
+    Description: >
+      Timeout de la Lambda en segundos (la Function URL admite hasta 900).
+    Default: 29
+    MinValue: 10
+    MaxValue: 900
+
+  LambdaMemory:
+    Type: Number
+    Description: Memoria asignada a la Lambda en MB.
+    Default: 512
+    MinValue: 128
+    MaxValue: 10240
+
+  TableName:
+    Type: String
+    Description: Nombre de la tabla DynamoDB donde se guardan las sesiones y exámenes.
+    Default: amplify-examen-aws-saa
+
+  AllowedOrigins:
+    Type: String
+    Description: >
+      Orígenes permitidos por CORS, separados por punto y coma, sin barra final.
+# -----------------------------------------------------------------------------
+# Recursos
+# -----------------------------------------------------------------------------
+Resources:
+
+  # ─── Función Lambda ────────────────────────────────────────────────────────
+  GeneradorPreguntasFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: !Sub "${AWS::StackName}-generador-preguntas"
+      Description: Genera preguntas de examen AWS SAA-C03 invocando Amazon Bedrock.
+      CodeUri: lambda/
+      Handler: lambda.lambda_handler
+      Runtime: python3.14
+      Timeout: !Ref LambdaTimeout
+      MemorySize: !Ref LambdaMemory
+      Environment:
+        Variables:
+          BEDROCK_REGION: !Ref BedrockRegion
+          BEDROCK_MODEL: !Ref BedrockModel
+          ALLOWED_ORIGINS: !Ref AllowedOrigins
+      Policies:
+        - Statement:
+            - Effect: Allow
+              Action:
+                - bedrock:InvokeModel
+                - bedrock:InvokeModelWithResponseStream
+              Resource:
+                - !Sub "arn:${AWS::Partition}:bedrock:*::foundation-model/amazon.nova-lite-v1:0"
+                - !Sub "arn:${AWS::Partition}:bedrock:*:${AWS::AccountId}:inference-profile/*"
+      Tags:
+        Project: examen-saa-c03
+        ManagedBy: AWS-SAM
+
+  # ─── Function URL (endpoint público; CORS lo gestiona lambda.py) ────────────
+  GeneradorPreguntasFunctionUrl:
+    Type: AWS::Lambda::Url
+    Properties:
+      TargetFunctionArn: !GetAtt GeneradorPreguntasFunction.Arn
+      AuthType: NONE
+
+  FunctionUrlInvokePermission:
+    Type: AWS::Lambda::Permission
+    Properties:
+      FunctionName: !Ref GeneradorPreguntasFunction
+      Action: lambda:InvokeFunctionUrl
+      Principal: "*"
+      FunctionUrlAuthType: NONE
+  # Las Function URL públicas nuevas también requieren lambda:InvokeFunction.
+  FunctionUrlInvokeFunctionPermission:
+    Type: AWS::Lambda::Permission
+    Properties:
+      FunctionName: !Ref GeneradorPreguntasFunction
+      Action: lambda:InvokeFunction
+      Principal: "*"
+      InvokedViaFunctionUrl: true
+
+  # ─── Tabla DynamoDB de exámenes ─────────────────────────────────────────────
+  # Una sola tabla: PK = USER#<hash del userId>, SK = SESSION#<fecha> (resumen)
+  # o Q#<fecha>#<nn> (pregunta). Los datos dependen de este esquema: no cambiar
+  # las claves de una tabla existente (CloudFormation la reemplazaría).
+  ExamenTable:
+    Type: AWS::DynamoDB::Table
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      TableName: !Ref TableName
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - AttributeName: PK
+          AttributeType: S
+        - AttributeName: SK
+          AttributeType: S
+      KeySchema:
+        - AttributeName: PK
+          KeyType: HASH
+        - AttributeName: SK
+          KeyType: RANGE
+  # ─── Guardado de exámenes en DynamoDB ──────────────────────────────────────
+  GuardarExamenFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: !Sub "${AWS::StackName}-guardar-examen"
+      Description: Guarda (POST) y lee (GET) las sesiones de examen de un usuario en DynamoDB.
+      CodeUri: lambda/
+      Handler: guardar.lambda_handler
+      Runtime: python3.14
+      Timeout: 10
+      MemorySize: 128
+      Environment:
+        Variables:
+          TABLE_NAME: !Ref ExamenTable
+          ALLOWED_ORIGINS: !Ref AllowedOrigins
+      Policies:
+        - Statement:
+            - Effect: Allow
+              Action:
+                - dynamodb:PutItem
+                - dynamodb:BatchWriteItem
+                - dynamodb:Query
+                - dynamodb:Scan
+              Resource: !GetAtt ExamenTable.Arn
+      Tags:
+        Project: examen-saa-c03
+        ManagedBy: AWS-SAM
+  GuardarExamenFunctionUrl:
+    Type: AWS::Lambda::Url
+    Properties:
+      TargetFunctionArn: !GetAtt GuardarExamenFunction.Arn
+      AuthType: NONE
+  GuardarExamenUrlInvokePermission:
+    Type: AWS::Lambda::Permission
+    Properties:
+      FunctionName: !Ref GuardarExamenFunction
+      Action: lambda:InvokeFunctionUrl
+      Principal: "*"
+      FunctionUrlAuthType: NONE
+  GuardarExamenInvokeFunctionPermission:
+    Type: AWS::Lambda::Permission
+    Properties:
+      FunctionName: !Ref GuardarExamenFunction
+      Action: lambda:InvokeFunction
+      Principal: "*"
+      InvokedViaFunctionUrl: true
+# -----------------------------------------------------------------------------
+# Outputs
+# -----------------------------------------------------------------------------
+Outputs:
+
+  FunctionUrl:
+    Description: Lambda Function URL (ponla en .env como BEDROCK_API_URL).
+    Value: !GetAtt GeneradorPreguntasFunctionUrl.FunctionUrl
+
+  LambdaFunctionName:
+    Description: Nombre de la función Lambda.
+    Value: !Ref GeneradorPreguntasFunction
+
+  LambdaFunctionArn:
+    Description: ARN de la función Lambda.
+    Value: !GetAtt GeneradorPreguntasFunction.Arn
+  TableNameOutput:
+    Description: Nombre de la tabla DynamoDB de exámenes.
+    Value: !Ref ExamenTable
+  TableArn:
+    Description: ARN de la tabla DynamoDB de exámenes.
+    Value: !GetAtt ExamenTable.Arn
+  SaveFunctionUrl:
+    Description: Lambda Function URL para guardar exámenes (ponla en .env como SAVE_API_URL).
+    Value: !GetAtt GuardarExamenFunctionUrl.FunctionUrl

@@ -1,0 +1,36 @@
+# =============================================================================
+# samconfig.toml — Configuración por defecto de AWS SAM CLI
+# Valida y construye con:  sam build
+# Despliega con:           sam deploy --config-env default
+# =============================================================================
+
+version = 0.1
+
+[default.global.parameters]
+# Nombre del stack de CloudFormation.
+stack_name = "amplify-examen-saa-c03"
+# Región de despliegue (debe coincidir con la región del modelo de Bedrock).
+region = "us-east-1"
+
+[default.deploy.parameters]
+# Prefijo para organizar los artefactos dentro del bucket
+s3_prefix = "amplify-examen-saa-c03"
+# Crea un changeset y pide confirmación antes de aplicar cambios.
+confirm_changeset = false
+# Capacidades IAM requeridas para crear roles y políticas
+capabilities = ["CAPABILITY_IAM", "CAPABILITY_NAMED_IAM"]
+# En fallo de despliegue, SAM intenta revertir automáticamente.
+disable_rollback = true
+# Habilitar la resolución de referencias S3
+resolve_s3 = true
+
+# Override de parámetros del template.yaml.
+# Cambia estos valores según tu entorno antes de desplegar.
+parameter_overrides = [
+  "BedrockRegion=us-east-1",
+  "BedrockModel=us.amazon.nova-lite-v1:0",
+  "LambdaTimeout=29",
+  "LambdaMemory=512",
+  "TableName=amplify-examen-aws-saa",
+  "AllowedOrigins=https://TU-RAMA.TU-APP-ID.amplifyapp.com;http://localhost:5173"
+]
