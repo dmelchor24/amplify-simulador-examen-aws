@@ -30,7 +30,7 @@ CORS_HEADERS = {}
 def _cors_headers(event: dict) -> dict:
     headers = {
         "Content-Type": "application/json",
-        "Access-Control-Allow-Headers": "Content-Type",
+        "Access-Control-Allow-Headers": "Content-Type,X-User-Id",
         "Access-Control-Allow-Methods": "GET,POST,OPTIONS",
         "Vary": "Origin",
     }

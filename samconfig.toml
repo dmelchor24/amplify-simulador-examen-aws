@@ -32,5 +32,5 @@ parameter_overrides = [
   "LambdaTimeout=29",
   "LambdaMemory=512",
   "TableName=amplify-examen-aws-saa",
-  "AllowedOrigins=https://TU-RAMA.TU-APP-ID.amplifyapp.com;http://localhost:5173"
+  "AllowedOrigins=https://amplify-simulador-examen-aws.amplify.app;http://localhost:5173"
 ]
