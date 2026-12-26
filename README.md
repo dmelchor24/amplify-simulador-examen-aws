@@ -1,9 +1,22 @@
 # Simulador de examen AWS SAA-C03 en AWS Amplify
+
+**Categoría:** #ImpactoSocial #social-good · **Tipo:** Obra original
+
 App de estudio para el examen **AWS Certified Solutions Architect – Associate (SAA-C03)**. Genera preguntas con Amazon Bedrock, permite practicar por dominio y dificultad, y guarda el historial de sesiones en DynamoDB.
 
 Este repositorio contiene el **frontend** (HTML/CSS/JS sin framework ni build) y el **backend** (AWS SAM: Lambdas, Function URLs y DynamoDB).
 
 ---
+## Demo en vivo
+- Prueba la aplicación desplegada en AWS Amplify: [https://amplify-simulador-examen-aws.amplify.app/](https://amplify-simulador-examen-aws.amplify.app/)
+
+## Video de la demo
+- [Ver video en youtube](https://www.youtube.com/watch?v=_5elKUF0t1M)
+
+## Código abierto y licencia
+- El repositorio de código es **público** y cuenta con una **licencia de código abierto aprobada por la OSI** (Open Source Initiative). Licencia: [MIT](LICENSE).
+---
+
 ## Arquitectura
 
 ![Diagrama de solución: el usuario accede por HTTPS al frontend estático en Amplify, que llama por Function URL a dos Lambdas (generador de preguntas con Bedrock Nova Lite y guardado de resultados en DynamoDB), cada una con su propio rol IAM de mínimo privilegio, todo desplegado con AWS SAM / CloudFormation](docs/diagrama-de-solucion.png)
@@ -23,9 +36,9 @@ Todo se define en `template.yaml` (AWS SAM) y se despliega como un solo stack de
 | Recurso | Tipo | Función |
 |---------|------|---------|
 | `GeneradorPreguntasFunction` | Lambda (Python 3.14) | Genera preguntas del examen invocando Amazon Bedrock (`us.amazon.nova-lite-v1:0`) |
-| `GeneradorPreguntasFunctionUrl` | Lambda Function URL | Endpoint público `POST` del generador (`AuthType: NONE`) |
+| `GeneradorPreguntasFunctionUrl` | Lambda Function URL | Endpoint público `POST` del generador |
 | `GuardarExamenFunction` | Lambda (Python 3.14) | Guarda (`POST`) y lista (`GET`) las sesiones de examen de un usuario en DynamoDB |
-| `GuardarExamenFunctionUrl` | Lambda Function URL | Endpoint público `GET`/`POST` de sesiones (`AuthType: NONE`) |
+| `GuardarExamenFunctionUrl` | Lambda Function URL | Endpoint público `GET`/`POST` de sesiones |
 | `ExamenTable` | DynamoDB (on-demand) | Tabla única con clave de partición `PK` y de ordenación `SK` (String). Tiene `DeletionPolicy: Retain` (ver [Modelo de datos](#modelo-de-datos)) |
 | Permisos de invocación | `AWS::Lambda::Permission` | `lambda:InvokeFunctionUrl` y `lambda:InvokeFunction` (con `InvokedViaFunctionUrl`) para cada URL pública |
 | Roles IAM | Generados por SAM | Uno por Lambda, con permisos mínimos (ver [Permisos IAM](#permisos-iam)) |
@@ -35,24 +48,26 @@ Todo se define en `template.yaml` (AWS SAM) y se despliega como un solo stack de
 ## Estructura del repositorio
 ```
 /
-├── index.html        # Página única de la app
-├── css/styles.css    # Estilos (temas claro/oscuro)
-├── js/               # Frontend (scripts clásicos, se cargan en este orden desde index.html)
-│   ├── config.js     #   Dominios, dificultades y constantes
-│   ├── state.js      #   Estado de la app
-│   ├── api.js        #   Carga de configuración y llamadas al backend
-│   ├── ui.js         #   Helpers de interfaz
-│   ├── dashboard.js  #   Pantalla de inicio e historial
-│   ├── quiz.js       #   Flujo del examen
-│   ├── theme.js      #   Tema claro/oscuro
-│   └── app.js        #   Arranque
-├── docs/design-system.md  # Sistema de diseño (colores, componentes, accesibilidad)
-├── template.yaml     # Infraestructura como código (SAM): Lambdas, Function URLs, tabla DynamoDB, permisos
-├── samconfig.toml    # Configuración de despliegue de SAM CLI (stack, región, parámetros). Ignorado por git
-├── .env              # URLs del backend para desarrollo local. Ignorado por git
-└── lambda/
-    ├── lambda.py     # Handler del generador de preguntas (Bedrock)
-    └── guardar.py    # Handler que guarda y lista sesiones de examen en DynamoDB
+├── index.html             # Página única de la app
+├── css/
+│   ├── styles.css         # Estilos (temas claro/oscuro)
+├── js/                    # Frontend (scripts clásicos, se cargan en este orden desde index.html)
+│   ├── config.js          # Dominios, dificultades y constantes
+│   ├── state.js           # Estado de la app
+│   ├── api.js             # Carga de configuración y llamadas al backend
+│   ├── ui.js              # Helpers de interfaz
+│   ├── dashboard.js       # Pantalla de inicio e historial
+│   ├── quiz.js            # Flujo del examen
+│   ├── theme.js           # Tema claro/oscuro
+│   └── app.js             # Arranque
+├── docs/
+│   ├── design-system.md   # Sistema de diseño (colores, componentes, accesibilidad)
+├── template.yaml          # Infraestructura como código (SAM): Lambdas, Function URLs, tabla DynamoDB, permisos
+├── samconfig.toml         # Configuración de despliegue de SAM CLI (stack, región, parámetros).
+├── .env                   # URLs del backend para desarrollo local.
+├── lambda/
+│   ├── lambda.py          # Handler del generador de preguntas (Bedrock)
+│   └── guardar.py         # Handler que guarda y lista sesiones de examen en DynamoDB
 ```
 ---
 ## Requisitos
@@ -61,7 +76,7 @@ Todo se define en `template.yaml` (AWS SAM) y se despliega como un solo stack de
 - [AWS CLI](https://docs.aws.amazon.com/cli/) con credenciales configuradas
 - [AWS SAM CLI](https://docs.aws.amazon.com/serverless-application-model/latest/developerguide/install-sam-cli.html)
 - Python 3.14 (para `sam build` local sin contenedor)
-- Acceso al modelo **Amazon Nova Lite** habilitado en la consola de Amazon Bedrock → *Model access*, región `us-east-1`. Este paso es manual y CloudFormation no lo gestiona.
+- Acceso al modelo **Amazon Nova Lite** habilitado en la consola de Amazon Bedrock
 
 ---
 
@@ -75,10 +90,10 @@ sam validate --lint
 sam build
 
 # 3. Desplegar
-sam deploy --config-env default
+sam deploy
 ```
 
-Para actualizar código o infraestructura, repite `sam build && sam deploy --config-env default`.
+Para actualizar código o infraestructura, repite `sam build && sam deploy`.
 
 Al terminar, SAM imprime los outputs del stack:
 
@@ -162,7 +177,7 @@ Stack: `amplify-examen-saa-c03`. Región de despliegue: `us-east-1`.
 
 ## API
 
-Ambos endpoints son públicos (`AuthType: NONE`) y responden CORS desde el código de cada Lambda (`Access-Control-Allow-Origin: *`). El generador acepta `POST` y `OPTIONS`; el de sesiones acepta `GET`, `POST` y `OPTIONS` y la cabecera `X-User-Id`.
+El generador acepta `POST` y `OPTIONS`; el de sesiones acepta `GET`, `POST` y `OPTIONS` y la cabecera `X-User-Id`.
 
 ### Generar preguntas (`lambda/lambda.py`)
 
